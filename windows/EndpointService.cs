@@ -93,6 +93,39 @@ public sealed class EndpointConfig
     public EndpointIdentity? Identity(string? id) => Identities.FirstOrDefault(i => i.Id == id);
     public EndpointIdentity? Active => Identity(ActiveIdentityId) ?? Identities.FirstOrDefault();
 
+    /// The helper is written in Go, where an empty list is saved as null
+    /// ("identities": null). System.Text.Json then replaces our empty
+    /// defaults with null, and the first .Count crashes. Put them back.
+    public EndpointConfig Normalize()
+    {
+        Identities ??= new();
+        Rules ??= new();
+        Identities.RemoveAll(i => i == null);
+        Rules.RemoveAll(r => r == null);
+        if (string.IsNullOrEmpty(Token)) Token = NewToken();
+        if (string.IsNullOrEmpty(ModelList)) ModelList = "both";
+        if (Port == 0) Port = 4848;
+        foreach (var i in Identities)
+        {
+            i.Credentials ??= new();
+            i.Credentials.RemoveAll(c => c == null);
+            i.Name ??= "";
+            i.ColorHex ??= "#3B82F6";
+            i.DefaultModel ??= "";
+            i.BudgetAction ??= "fallback";
+            if (string.IsNullOrEmpty(i.Id)) i.Id = Guid.NewGuid().ToString().ToUpperInvariant();
+            if (string.IsNullOrEmpty(i.Token)) i.Token = NewToken();
+        }
+        foreach (var r in Rules)
+        {
+            r.Days ??= new() { 2, 3, 4, 5, 6 };
+            r.Kind ??= "keyword";
+            r.Pattern ??= "";
+            r.IdentityId ??= "";
+        }
+        return this;
+    }
+
     public static string NewToken()
     {
         const string alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -122,6 +155,21 @@ public sealed class EndpointStatus
     [JsonPropertyName("identities")] public List<EndpointIdentityStatus> Identities { get; set; } = new();
     [JsonPropertyName("log")] public List<EndpointLogEntry> Log { get; set; } = new();
     [JsonPropertyName("unpricedModels")] public List<string>? UnpricedModels { get; set; }
+
+    /// Same Go null-list issue as EndpointConfig.Normalize.
+    public EndpointStatus Normalize()
+    {
+        Identities ??= new();
+        Log ??= new();
+        Identities.RemoveAll(i => i == null);
+        Log.RemoveAll(l => l == null);
+        foreach (var i in Identities)
+        {
+            i.Keys ??= new();
+            i.Name ??= "";
+        }
+        return this;
+    }
 }
 
 public sealed class EndpointIdentityStatus
@@ -184,7 +232,7 @@ public sealed class EndpointService
         try
         {
             if (File.Exists(ConfigPath))
-                Config = JsonSerializer.Deserialize<EndpointConfig>(File.ReadAllText(ConfigPath)) ?? new();
+                Config = (JsonSerializer.Deserialize<EndpointConfig>(File.ReadAllText(ConfigPath)) ?? new()).Normalize();
         }
         catch { Config = new(); }
     }
@@ -240,7 +288,7 @@ public sealed class EndpointService
         try
         {
             var text = await Send(HttpMethod.Get, "/prism/status", null);
-            return text == null ? null : JsonSerializer.Deserialize<EndpointStatus>(text);
+            return text == null ? null : JsonSerializer.Deserialize<EndpointStatus>(text)?.Normalize();
         }
         catch { return null; }
     }

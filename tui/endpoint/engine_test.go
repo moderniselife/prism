@@ -2,6 +2,7 @@ package endpoint
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math"
@@ -567,3 +568,35 @@ func TestConfigRoundTrip(t *testing.T) {
 }
 
 func writeFile(path, s string) error { return os.WriteFile(path, []byte(s), 0o600) }
+
+// An empty config must reach the apps as [] lists, never null: the Windows
+// app (System.Text.Json) crashed on "identities": null.
+func TestEmptyListsAreNotNull(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/endpoint.json"
+	c := Defaults()
+	c.Identities = append(c.Identities, Identity{ID: "W", Name: "Work"}) // nil Credentials
+	if err := Save(path, c); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), "null") {
+		t.Errorf("config has null:\n%s", data)
+	}
+	if err := Save(path, Defaults()); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(path)
+	if strings.Contains(string(data), "null") || !strings.Contains(string(data), `"identities": []`) {
+		t.Errorf("empty config has null or no []:\n%s", data)
+	}
+
+	e := NewEngine(path)
+	body, err := json.Marshal(e.Status())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "null") {
+		t.Errorf("status has null: %s", body)
+	}
+}

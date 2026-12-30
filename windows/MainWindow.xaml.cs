@@ -356,7 +356,21 @@ public partial class MainWindow : Window
         _ = UpdateEndpointUi();
     }
 
+    /// Runs every 5 s from a timer and on load, so it must never throw: an
+    /// exception here goes straight to the dispatcher and takes the window down.
     private async Task UpdateEndpointUi()
+    {
+        try { await RefreshEndpointCard(); }
+        catch (Exception ex)
+        {
+            EndpointState.Text = "Off";
+            EndpointDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "MutedBrush");
+            EndpointDetail.Text = "Couldn't read endpoint settings";
+            CrashLog.Report("Endpoint card", ex);
+        }
+    }
+
+    private async Task RefreshEndpointCard()
     {
         _endpoint.Reload();
         var cfg = _endpoint.Config;
