@@ -934,7 +934,9 @@ func (e *Engine) Status() Status {
 	cfg := e.Config()
 	now := time.Now()
 	cool := e.Cooldowns()
-	st := Status{Version: e.Version, Port: cfg.Port, ConfigPath: e.configPath, Log: e.Log(), UnpricedModels: e.Usage.UnpricedModels(now)}
+	// Lists start empty, not nil, so they reach the apps as [] rather than null.
+	st := Status{Version: e.Version, Port: cfg.Port, ConfigPath: e.configPath, Log: e.Log(), UnpricedModels: e.Usage.UnpricedModels(now),
+		Identities: []IdentityStatus{}}
 	active := cfg.Active()
 	for _, id := range cfg.Identities {
 		m := e.Usage.Month(id.ID, now)
@@ -953,12 +955,18 @@ func (e *Engine) Status() Status {
 		if len(top) > 8 {
 			top = top[:8]
 		}
+		if top == nil {
+			top = []ModelTotals{}
+		}
 		s.TopModels = top
 		st.Identities = append(st.Identities, s)
 	}
 	st.KeysInFile = e.Keys.UsingFile
 	if st.Log == nil {
 		st.Log = []LogEntry{}
+	}
+	if st.UnpricedModels == nil {
+		st.UnpricedModels = []string{}
 	}
 	return st
 }

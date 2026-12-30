@@ -288,6 +288,19 @@ func Save(path string, c Config) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
+	// Go writes a nil slice as null; the Windows app (System.Text.Json) then
+	// gets null where it expects a list. Always write [] instead.
+	if c.Identities == nil {
+		c.Identities = []Identity{}
+	}
+	if c.Rules == nil {
+		c.Rules = []Rule{}
+	}
+	for i := range c.Identities {
+		if c.Identities[i].Credentials == nil {
+			c.Identities[i].Credentials = []Credential{}
+		}
+	}
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err

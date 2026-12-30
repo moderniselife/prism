@@ -548,9 +548,11 @@ class Endpoint:
                 cfg.update({k: v for k, v in data.items() if v is not None})
         except (OSError, ValueError):
             pass
+        cfg["identities"] = [i for i in cfg["identities"] if isinstance(i, dict)]
         for ident in cfg["identities"]:
             ident.setdefault("id", endpoint_new_id())
-            ident.setdefault("credentials", [])
+            if not isinstance(ident.get("credentials"), list):
+                ident["credentials"] = []
             ident.setdefault("token", endpoint_new_token())
             ident.setdefault("colorHex", ENDPOINT_COLORS[0])
             ident.setdefault("defaultModel", "")
